@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>程式化低多邊形星球</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #07090f; color: #e8ecf4;
+    font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", "Microsoft JhengHei", sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel {
+    position: fixed; top: 16px; left: 16px; z-index: 10; width: 268px;
+    background: rgba(14, 18, 28, 0.82); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 16px;
+    /* Never taller than the viewport: scroll inside instead of running off-screen. */
+    max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+    overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent;
+  }
+  .panel::-webkit-scrollbar { width: 8px; }
+  .panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 4px; }
+  .panel::-webkit-scrollbar-track { background: transparent; }
+  .panel h1 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+  .panel .sub { font-size: 12px; opacity: 0.55; margin-bottom: 14px; }
+  .row { margin-bottom: 11px; }
+  .row label { display: flex; justify-content: space-between; font-size: 12px;
+    opacity: 0.8; margin-bottom: 5px; }
+  .row label b { font-weight: 500; opacity: 0.95; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: #6fa8ff; }
+  select, button {
+    width: 100%; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px;
+    background: rgba(255,255,255,0.07); color: #e8ecf4;
+    border: 1px solid rgba(255,255,255,0.14); cursor: pointer;
+  }
+  button:hover, select:hover { background: rgba(255,255,255,0.13); }
+  /* The opened list is drawn by the browser, not by the page: without this it
+     is white, and the panel's light text becomes unreadable on it. */
+  select { color-scheme: dark; }
+  select option { background: #141a26; color: #e8ecf4; }
+  select option:disabled { color: #7c8496; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: 0.8; }
+  .check input { accent-color: #6fa8ff; cursor: pointer; }
+  #stats { font-size: 11px; opacity: 0.5; margin-top: 12px; padding-top: 11px;
+    border-top: 1px solid rgba(255,255,255,0.1); font-variant-numeric: tabular-nums; }
+  #walk-hint { margin-top: 10px; padding-top: 10px; font-size: 11px; opacity: 0.62;
+    border-top: 1px solid rgba(255,255,255,0.1); }
+  #walk-hint .keys { margin-bottom: 3px; }
+  #walk-hint b { display: inline-block; min-width: 17px; text-align: center;
+    padding: 1px 4px; margin: 0 1px; border-radius: 4px; font-weight: 500;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.16); }
+  #walk-state { color: #8fd49b; }
+  .hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; opacity: 0.35; z-index: 10; }
+
+  #hud { position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: flex; gap: 10px; align-items: stretch; }
+  .hud-card { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: rgba(14,18,28,0.82); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; }
+  .hud-card.tight { font-size: 12px; opacity: 0.8; padding: 10px 14px; }
+  .hud-card.tight b { font-size: 15px; font-weight: 600; margin-left: 3px;
+    font-variant-numeric: tabular-nums; }
+  .hud-card.stack { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .hud-card.radar-card { padding: 6px; }
+  #radar { display: block; width: 104px; height: 104px; }
+  #q-best { color: #ffd166; }
+  #q-arrow { transition: transform 90ms linear; flex-shrink: 0; }
+  .hud-text { line-height: 1.25; }
+  .hud-stage { font-size: 12px; opacity: 0.7; }
+  .hud-dist { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  #quest-panel { position: fixed; top: 16px; right: 16px; z-index: 10; width: 248px;
+    background: rgba(14, 18, 28, 0.82); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 14px;
+    max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  #quest-panel h2 { font-size: 14px; font-weight: 600; margin-bottom: 10px;
+    display: flex; justify-content: space-between; align-items: baseline; }
+  .qp-coins { font-size: 12px; font-weight: 400; color: #ffd166; }
+  .qp-coins b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .qp-job { border-radius: 9px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; }
+  .qp-job.on { background: rgba(111, 227, 168, 0.12); border: 1px solid rgba(111, 227, 168, 0.45); }
+  .qp-job.idle { opacity: 0.55; border: 1px dashed rgba(255,255,255,0.2); }
+  .qp-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
+  .qp-meta { font-size: 11px; opacity: 0.65; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #qp-offers { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  #qp-offers li { padding-left: 9px; border-left: 2px solid #ffd166; }
+  .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+    font-size: 10px; font-weight: 600; line-height: 16px; vertical-align: 1px; }
+  .tag.t-timed { color: #2a1206; background: #ff9f5a; }
+  .tag.t-fragile { color: #06202a; background: #7fd8f0; }
+  .tag.t-heavy { color: #1c1708; background: #cdb98a; }
+  .qp-hr { margin: 10px 0; border-top: 1px solid rgba(255,255,255,0.1); }
+  .qp-sub { font-size: 12px; opacity: 0.7; margin-bottom: 8px; }
+  .qp-sub b { font-variant-numeric: tabular-nums; }
+  #quest-log { list-style: none; display: flex; flex-direction: column; gap: 5px;
+    max-height: 190px; overflow-y: auto; }
+  #quest-log li { display: flex; align-items: center; gap: 8px; font-size: 12px;
+    font-variant-numeric: tabular-nums; }
+  #quest-log .eff { margin-left: auto; opacity: 0.6; }
+  .grade { display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    flex-shrink: 0; background: rgba(255,255,255,0.1); }
+  .grade.gS { color: #1c1708; background: #ffd166; }
+  .grade.gA { color: #0a2416; background: #6fe3a8; }
+  .grade.gB { color: #0a1830; background: #6fa8ff; }
+  .grade.gC { color: #e8ecf4; background: rgba(255,255,255,0.18); }
+  @media (max-width: 640px) { #quest-panel { display: none !important; } }
+
+  #toast { position: fixed; top: 20%; left: 50%; transform: translateX(-50%);
+    z-index: 20; padding: 11px 22px; border-radius: 999px; font-size: 14px; font-weight: 500;
+    background: rgba(20,26,38,0.92); border: 1px solid rgba(255,209,102,0.45);
+    color: #ffd166; opacity: 0; transition: opacity 260ms ease; pointer-events: none; }
+
+  #shop-prompt, #ship-prompt { position: fixed; bottom: 176px; left: 50%; transform: translateX(-50%);
+    z-index: 15; padding: 8px 18px; border-radius: 999px; font-size: 13px;
+    background: rgba(20,26,38,0.92); border: 1px solid rgba(255,209,102,0.45); pointer-events: none; }
+  #ship-prompt { border-color: rgba(127,212,255,0.5); }
+  #shop-prompt b, #ship-prompt b, .shop-foot b { display: inline-block; min-width: 17px; text-align: center;
+    padding: 0 5px; margin: 0 2px; border-radius: 4px; font-weight: 500;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.16); }
+  #shop { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    z-index: 30; width: min(400px, calc(100% - 32px));
+    background: rgba(14, 18, 28, 0.94); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,209,102,0.4); border-radius: 14px; padding: 16px;
+    max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+  #shop h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: baseline; }
+  #shop-list { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+  #shop-list li { display: flex; align-items: center; gap: 10px; padding-left: 9px;
+    border-left: 2px solid #ffd166; }
+  .shop-item { flex: 1; min-width: 0; }
+  #shop-list button { width: 92px; flex-shrink: 0; color: #ffd166;
+    border-color: rgba(255,209,102,0.45); font-variant-numeric: tabular-nums; }
+  #shop button:disabled { opacity: 0.4; cursor: not-allowed; color: #e8ecf4;
+    border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.07); }
+  .pips { margin-left: 8px; white-space: nowrap; }
+  .pips i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; border-radius: 50%;
+    border: 1px solid rgba(255,209,102,0.7); }
+  .pips i.on { background: #ffd166; }
+  .shop-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 14px; padding-top: 11px; border-top: 1px solid rgba(255,255,255,0.1);
+    font-size: 11px; opacity: 0.8; }
+  .shop-foot button { width: auto; padding: 5px 14px; }
+
+  #talk { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    z-index: 25; width: min(440px, calc(100% - 32px));
+    background: rgba(14, 18, 28, 0.94); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 13px 15px; }
+  #talk h2 { font-size: 13px; font-weight: 600; color: #ffd166; margin-bottom: 6px;
+    display: flex; justify-content: space-between; align-items: center; }
+  #talk-close { width: auto; padding: 1px 9px; font-size: 13px; line-height: 1.4; }
+  #talk-text { font-size: 14px; line-height: 1.6; min-height: 2.9em; margin-bottom: 10px; }
+  #talk-topics { display: flex; flex-wrap: wrap; gap: 6px; }
+  #talk-topics button { width: auto; padding: 5px 12px; font-size: 12px; }
+
+  /* Planet picker: shown from orbit, before landing. Sits clear of the panel. */
+  #planet-pick { position: fixed; left: 300px; right: 16px; bottom: 40px; z-index: 12;
+    margin: 0 auto; max-width: 700px;
+    background: rgba(14, 18, 28, 0.86); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 12px 14px; }
+  #planet-pick h2 { font-size: 13px; font-weight: 600; margin-bottom: 9px; opacity: 0.9; }
+  #planet-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .pp-card { flex: 1 1 104px; width: auto; display: flex; align-items: center; gap: 8px;
+    padding: 7px 9px; text-align: left; white-space: nowrap; }
+  .pp-card.on { border-color: #ffd166; background: rgba(255,209,102,0.14); color: #ffd166; }
+  .pp-swatch { width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+    box-shadow: inset -3px -4px 6px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.18); }
+  .pp-foot { display: flex; align-items: center; gap: 12px; }
+  .pp-about { flex: 1; min-width: 0; }
+  #planet-tagline { font-size: 13px; margin-bottom: 5px; }
+  #planet-traits { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pp-chip { padding: 0 8px; border-radius: 999px; font-size: 11px; line-height: 19px;
+    background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); }
+  #planet-land { width: auto; flex-shrink: 0; padding: 9px 16px; font-weight: 600;
+    color: #1c1708; background: #ffd166; border-color: #ffd166; }
+  #planet-land:hover { background: #ffdf8f; }
+  .pp-chip.done { background: rgba(255, 209, 102, 0.16); color: #ffd166; }
+  /* The name of the planet in the sky under the pointer. */
+  #sky-tip { position: fixed; z-index: 13; display: none; transform: translateX(-50%); pointer-events: none;
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap;
+    background: rgba(12, 16, 28, 0.82); color: #ffd166; border: 1px solid rgba(255, 209, 102, 0.45); }
+  #save-reset.quiet { margin-top: 6px; font-size: 11px; opacity: 0.6; }
+  #save-reset.quiet:hover { opacity: 1; }
+  /* A flight, landing or lift-off is under way: look, don't touch. */
+  #planet-pick.busy { pointer-events: none; }
+  #planet-pick.busy .pp-card:not(.on), #planet-pick.busy #planet-land { opacity: 0.4; }
+
+  @media (max-width: 620px) {
+    #planet-pick { left: 16px; }
+    .panel { width: calc(100% - 32px); } .hint { display: none; }
+    #hud { bottom: 16px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="panel">
+  <h1>程式化低多邊形星球</h1>
+  <div class="sub">地形即時生成 · 角色與場景為 KayKit、馬、龍與太空船為 Quaternius、太空站為 KayKit 的美術素材（皆 CC0）</div>
+
+  <div class="row">
+    <label>調色盤</label>
+    <select id="palette">
+      <option value="medieval">Medieval — 素材原色</option>
+      <option value="verdant">Verdant — 綠意</option>
+      <option value="autumn">Autumn — 秋色</option>
+      <option value="alien">Alien — 異星</option>
+      <option value="arctic">Arctic — 極地</option>
+    </select>
+  </div>
+
+  <div class="row">
+    <label>細分層級 <b id="detail-val">12</b></label>
+    <input type="range" id="detail" min="4" max="26" step="1" value="12" />
+  </div>
+
+  <div class="row">
+    <label>地形起伏 <b id="amplitude-val">1.6</b></label>
+    <input type="range" id="amplitude" min="0.4" max="4" step="0.1" value="1.6" />
+  </div>
+
+  <div class="row">
+    <label>海平面 <b id="sealevel-val">0.42</b></label>
+    <input type="range" id="sealevel" min="0" max="0.8" step="0.02" value="0.42" />
+  </div>
+
+  <div class="row">
+    <label>植被密度 <b id="trees-val">0.22</b></label>
+    <input type="range" id="trees" min="0" max="0.6" step="0.02" value="0.22" />
+  </div>
+
+  <div class="row">
+    <label>亂數種子 <b id="seed-val">7</b></label>
+    <button id="reseed">重新生成一顆星球</button>
+  </div>
+
+  <div class="row">
+    <label>時間流速 <b id="dayspeed-val">0.012</b></label>
+    <input type="range" id="dayspeed" min="0" max="0.09" step="0.003" value="0.012" />
+  </div>
+
+  <div class="row">
+    <label>時刻 <b id="timeofday-val">0.26</b></label>
+    <input type="range" id="timeofday" min="0" max="0.99" step="0.01" value="0.26" />
+  </div>
+
+  <div class="row">
+    <label>角色</label>
+    <select id="av-character"></select>
+  </div>
+  <div class="row">
+    <button id="av-load">載入自己的 GLB</button>
+    <input type="file" id="av-file" accept=".glb,.gltf" style="display:none" />
+  </div>
+
+  <div class="row">
+    <button id="mode">進入行走模式 (C)</button>
+    <button id="save-reset" class="quiet">清除存檔，重新開始</button>
+  </div>
+
+  <label class="check"><input type="checkbox" id="spin" checked /> 自轉</label>
+
+  <div id="stats"></div>
+  <div id="walk-hint" style="display:none">
+    <div class="keys"><b>W</b><b>S</b>／<b>↑</b><b>↓</b> 前進後退</div>
+    <div class="keys"><b>A</b><b>D</b>／<b>←</b><b>→</b> 左右走</div>
+    <div class="keys"><b>空白</b> 跳躍　<b>V</b> 推手推車　<b>H</b> 騎馬　<b>E</b> 逛攤子</div>
+    <div class="keys"><b>拖曳</b> 轉視角（也是前進方向）</div>
+    <div class="keys"><b>點村民</b> 走近後點一下就能聊天</div>
+    <div class="keys"><b>滾輪</b> 遠近　<b>雙擊</b> 鏡頭回到背後</div>
+    <div class="keys">雷達：<span style="color:#ffd166">●</span> 貨堆　<span style="color:#6fe3a8">●</span> 收件人　◆ 商店　<span style="color:#7fd4ff">▲</span> 太空船</div>
+    <div class="keys">星球：<span id="planet-name">—</span>（走回太空船按 <b>C</b> 起飛，回太空換一顆）</div>
+    <div class="keys">狀態：<span id="walk-state">陸地</span> · <span id="vehicle-state">步行</span> · <span id="phase-val">白天</span></div>
+  </div>
+</div>
+
+<div id="planet-pick">
+  <h2>選一顆星球降落</h2>
+  <div id="planet-cards"></div>
+  <div class="pp-foot">
+    <div class="pp-about">
+      <div id="planet-tagline"></div>
+      <div id="planet-traits"></div>
+    </div>
+    <button id="planet-land">降落 ▶</button>
+  </div>
+</div>
+
+<div id="quest-panel" style="display:none">
+  <h2>任務清單 <span class="qp-coins"><b id="qp-coins">0</b> 金幣</span></h2>
+  <div class="qp-sub">手上的貨 <b id="qp-load">0/1</b></div>
+  <div id="qp-active"></div>
+  <div class="qp-sub">可接的單</div>
+  <ul id="qp-offers"></ul>
+  <div class="qp-hr"></div>
+  <div class="qp-sub">升級商店 <b id="qp-shop">—</b></div>
+  <div class="qp-sub">太空船 <b id="qp-ship">—</b></div>
+  <div class="qp-hr"></div>
+  <div class="qp-sub">本次已投遞 <b id="qp-count">0</b> 件 · 累計 <b id="qp-total">0</b> 件</div>
+  <ol id="quest-log"></ol>
+</div>
+
+<div id="hud" style="display:none">
+  <div class="hud-card radar-card"><canvas id="radar" width="104" height="104"></canvas></div>
+  <div class="hud-card">
+    <svg id="q-arrow" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
+      <path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#ffd166"/>
+    </svg>
+    <div class="hud-text">
+      <div class="hud-stage" id="q-stage">—</div>
+      <div class="hud-dist" id="q-dist">— m</div>
+    </div>
+  </div>
+  <div class="hud-card tight stack">
+    <div>計時 <b id="q-time">—</b></div>
+    <div>金幣 <b id="q-coins">0</b></div>
+    <div>載貨 <b id="q-load">0/1</b></div>
+  </div>
+  <div class="hud-card tight stack" id="q-best-card" style="display:none">
+    <div>最佳 <b id="q-best">—</b></div>
+    <div>效率 <b id="q-best-eff">—</b></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="sky-tip"></div>
+
+<div id="shop-prompt" style="display:none">按 <b>E</b> 逛<span id="shop-prompt-name"></span>的攤子</div>
+<div id="ship-prompt" style="display:none">按 <b>C</b> 登船起飛</div>
+
+<div id="shop" style="display:none">
+  <h2><span id="shop-title">攤子</span> <span class="qp-coins"><b id="shop-coins">0</b> 金幣</span></h2>
+  <ul id="shop-list"></ul>
+  <div class="shop-foot"><span>走開、按 <b>E</b> 或 <b>Esc</b> 離開</span><button id="shop-close">關閉</button></div>
+</div>
+
+<div id="talk" style="display:none">
+  <h2><span id="talk-name"></span><button id="talk-close" aria-label="結束對話">×</button></h2>
+  <p id="talk-text"></p>
+  <div id="talk-topics"></div>
+</div>
+
+<div class="hint">拖曳旋轉 · 滾輪縮放 · 按 C 下去走走</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

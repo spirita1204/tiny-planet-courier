@@ -1,0 +1,22 @@
+horse.glb, dragon.glb and spaceship.glb are 3D models by Quaternius
+(https://quaternius.com), downloaded from Poly Pizza:
+
+  horse.glb      "Horse"      https://poly.pizza/m/qvTrSG9pZF
+  dragon.glb     "Dragon"     https://poly.pizza/m/VBvzjFIYws
+  spaceship.glb  "Spaceship"  from the Ultimate Space Kit,
+                              https://poly.pizza/bundle/Ultimate-Space-Kit-YWh743lqGX
+                              (file: https://static.poly.pizza/0843ab59-1800-4d96-9cc7-b4d6afbecf21.glb)
+
+station-depot.glb and station-pad.glb are 3D models by Kay Lousberg (KayKit,
+https://kaylousberg.com), downloaded from Poly Pizza:
+
+  station-depot.glb  "Cargo Depot"  https://poly.pizza/m/cRtW9KaGs0
+                     (file: https://static.poly.pizza/7d4fd0cc-1bb0-439d-b7d6-b4f698f01edc.glb)
+  station-pad.glb    "Landing Pad"  https://poly.pizza/m/QpDGgpHcH2
+                     (file: https://static.poly.pizza/847e2c22-b67b-434a-8d58-3edc9ff66505.glb)
+
+License, all five: Public Domain (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The files are unmodified. In the game their materials are swapped for the
+project's toon material at load time and a contour line is added.
